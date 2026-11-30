@@ -1,6 +1,139 @@
 import { neon } from "@neondatabase/serverless";
 import { evaluationProfiles } from "./EvaluationProfiles.js";
 
+// Create a signed session token
+async function createSessionToken(userId, secret) {
+    const encoder = new TextEncoder();
+
+    const header = {
+        alg: "HS256",
+        typ: "JWT"
+    };
+
+    const payload = {
+        sub: userId,
+        iat: Math.floor(Date.now() / 1000)
+    };
+
+    const base64UrlEncode = (data) => {
+        const bytes = encoder.encode(JSON.stringify(data));
+        return btoa(String.fromCharCode(...bytes))
+            .replace(/\+/g, "-")
+            .replace(/\//g, "_")
+            .replace(/=+$/, "");
+    };
+
+    const encodedHeader = base64UrlEncode(header);
+    const encodedPayload = base64UrlEncode(payload);
+
+    const message = `${encodedHeader}.${encodedPayload}`;
+
+    const key = await crypto.subtle.importKey(
+        "raw",
+        encoder.encode(secret),
+        {
+            name: "HMAC",
+            hash: "SHA-256"
+        },
+        false,
+        ["sign"]
+    );
+
+    const signature = await crypto.subtle.sign(
+        "HMAC",
+        key,
+        encoder.encode(message)
+    );
+
+    const encodedSignature = btoa(
+        String.fromCharCode(...new Uint8Array(signature))
+    )
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+
+    return `${message}.${encodedSignature}`;
+}
+
+
+// Verify a signed session token
+async function verifySessionToken(token, secret) {
+    try {
+        const parts = token.split(".");
+
+        if (parts.length !== 3) {
+            return null;
+        }
+
+        const [header, payload, signature] = parts;
+
+        const encoder = new TextEncoder();
+
+        const key = await crypto.subtle.importKey(
+            "raw",
+            encoder.encode(secret),
+            {
+                name: "HMAC",
+                hash: "SHA-256"
+            },
+            false,
+            ["verify"]
+        );
+
+        const base64UrlDecode = (value) => {
+            const base64 = value
+                .replace(/-/g, "+")
+                .replace(/_/g, "/");
+
+            const padded = base64.padEnd(
+                Math.ceil(base64.length / 4) * 4,
+                "="
+            );
+
+            return Uint8Array.from(
+                atob(padded),
+                c => c.charCodeAt(0)
+            );
+        };
+
+        const message = `${header}.${payload}`;
+
+        const isValid = await crypto.subtle.verify(
+            "HMAC",
+            key,
+            base64UrlDecode(signature),
+            encoder.encode(message)
+        );
+
+        if (!isValid) {
+            return null;
+        }
+
+        const decodedHeader = JSON.parse(
+            new TextDecoder().decode(base64UrlDecode(header))
+        );
+
+        const decodedPayload = JSON.parse(
+            new TextDecoder().decode(base64UrlDecode(payload))
+        );
+
+        if (
+            decodedHeader.alg !== "HS256" ||
+            decodedHeader.typ !== "JWT" ||
+            typeof decodedPayload.sub !== "string" ||
+            !decodedPayload.sub ||
+            typeof decodedPayload.iat !== "number"
+        ) {
+            return null;
+        }
+
+        return decodedPayload;
+
+    } catch (error) {
+        return null;
+    }
+}
+
 function getEvaluationProfile(profileId) {
     const profile = evaluationProfiles[profileId];
 
@@ -273,6 +406,67 @@ export default {
             return evaluateConversation(env, corsHeaders, body);
         }
 
+        // Main project: Refresh Convai token using existing session
+        if (path === "/auth/refresh") {
+
+            let body;
+
+            try {
+                body = await request.json();
+            } catch {
+                return Response.json({
+                    success: false,
+                    message: "Invalid JSON"
+                }, {
+                    status: 400,
+                    headers: corsHeaders
+                });
+            }
+
+            if (
+                body === null ||
+                typeof body !== "object" ||
+                Array.isArray(body) ||
+                typeof body.sessionToken !== "string" ||
+                !body.sessionToken
+            ) {
+                return Response.json({
+                    success: false,
+                    message: "Session token is required"
+                }, {
+                    status: 400,
+                    headers: corsHeaders
+                });
+            }
+
+            if (!env.SESSION_SECRET) {
+                return Response.json({
+                    success: false,
+                    message: "Session configuration error"
+                }, {
+                    status: 500,
+                    headers: corsHeaders
+                });
+            }
+
+            const session = await verifySessionToken(
+                body.sessionToken,
+                env.SESSION_SECRET
+            );
+
+            if (!session) {
+                return Response.json({
+                    success: false,
+                    message: "Invalid session"
+                }, {
+                    status: 401,
+                    headers: corsHeaders
+                });
+            }
+
+            return getConvaiToken(env, corsHeaders);
+        }
+
         // Main project: Login required
         if (path !== "/auth/token" && path !== "/auth/evaluate") 
         {
@@ -414,14 +608,46 @@ export default {
             });
         }
 
-                // Return evaluation if requested
+        // Return evaluation if requested
         if (path === "/auth/evaluate") {
             return evaluateConversation(env, corsHeaders, body);
         }
 
-        // Otherwise return Convai token
-        return getConvaiToken(env, corsHeaders);
-            }
+        // Create session token after successful login
+        try {
+            if (!env.SESSION_SECRET) {
+                return Response.json({
+                    success: false,
+                    message: "Session configuration error"
+                }, {
+                    status: 500,
+                    headers: corsHeaders
+                });
+}
 
-            
-        };
+            const sessionToken = await createSessionToken(
+                normalizedUserId,
+                env.SESSION_SECRET
+            );
+
+            return Response.json({
+                success: true,
+                sessionToken: sessionToken
+            }, {
+                headers: corsHeaders
+            });
+
+        } catch (error) {
+            console.error("Session creation error:", error);
+
+            return Response.json({
+                success: false,
+                message: "Could not create login session"
+            }, {
+                status: 500,
+                headers: corsHeaders
+            });
+        }
+    }
+};
+    
