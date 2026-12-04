@@ -299,12 +299,29 @@ async function evaluateConversation(env, corsHeaders, body) {
 
         const data = await response.json();
 
-        if (!response.ok) {
+        /*if (!response.ok) {
             console.error("Convai evaluation error:", response.status, data);
 
             return Response.json({
                 success: false,
                 message: "Convai evaluation failed"
+            }, {
+                status: 502,
+                headers: corsHeaders
+            });
+        }*/
+        if (!response.ok) {
+            console.error(
+                "Convai evaluation error:",
+                response.status,
+                data
+            );
+
+            return Response.json({
+                success: false,
+                message: "Convai evaluation failed",
+                convaiStatus: response.status,
+                convaiError: data
             }, {
                 status: 502,
                 headers: corsHeaders
