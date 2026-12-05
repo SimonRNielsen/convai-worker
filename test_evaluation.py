@@ -7,7 +7,7 @@ url = "https://convai-auth.simonrn.workers.dev/evaluate"
 
 # Request body
 payload = {
-    "session_id": "f447ec67-86d5-4c34-baee-471c84d5fab3",
+    "session_id": "376d1fa8-7048-4e09-8bd2-65b1797307c4",
     "character_id": "d9f6777c-8e0e-4d28-9518-e7569be85ea0",
     "evaluation_profile_id": "kitwood-v1"
 }
