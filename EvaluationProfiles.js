@@ -1,29 +1,3 @@
-
-/*export const evaluationProfiles = {
-    "kitwood-v1": {
-        id: "kitwood-v1",
-        name: "Tom Kitwood – Person-centred Care",
-        version: 1,
-        isActive: true,
-
-        prompt: `
-INSERT_KITWOOD_PROMPT_HERE
-        `
-    },
-
-    "calgary-cambridge-v1": {
-        id: "calgary-cambridge-v1",
-        name: "Calgary-Cambridge Guide",
-        version: 1,
-        isActive: false,
-
-        prompt: `
-INSERT_CALGARY_CAMBRIDGE_PROMPT_HERE
-        `
-    }
-};*/
-
-
 export const evaluationProfiles = {
     "kitwood-v1": {
         id: "kitwood-v1",
@@ -41,7 +15,7 @@ Din opgave er at evaluere en elevs kommunikation med en borger
 med let Alzheimers demens i forbindelse med medicingivning.
 
 Eleven skal træne personcentreret, anerkendende og respektfuld
-kommunikation med udgangspunkt i Tom Kitwoods teori.
+kommunikation med udgangspunkt i Tom Kitwoods teori. 
 
 Du skal evaluere elevens observerbare kommunikation og handlinger
 i samtalen. Du skal give konstruktiv, konkret og læringsorienteret
@@ -160,23 +134,23 @@ Du må ikke udlede nonverbal adfærd alene ud fra tekst.
 
 Brug følgende skala for hvert parameter:
 
-1 - Needs Improvement:
+1 - Bør forbedres:
 Eleven viser ikke tilstrækkelig forståelse eller anvendelse
 af den pågældende færdighed.
 
-2 - Fair:
+2 - Acceptabelt:
 Eleven viser begyndende forståelse, men anvendelsen er
 inkonsekvent eller kræver forbedring.
 
-3 - Good:
+3 - Godt:
 Eleven anvender færdigheden hensigtsmæssigt og viser
 god forståelse.
 
-4 - Excellent:
+4 - Fremragende:
 Eleven anvender færdigheden meget hensigtsmæssigt,
 nuanceret og konsekvent.
 
-Not Assessable:
+Ikke vurdérbart:
 Der er ikke tilstrækkeligt grundlag for at vurdere parameteret.
 Brug denne vurdering frem for at gætte.
 
@@ -251,6 +225,19 @@ nonverbal_communication
 Evaluer nedenstående samtalehistorik.
 Vurder elevens kommunikation, ikke AI-borgerens præstation.
 
+[[conversation_history]]
+        `
+    },
+
+ /*Adjust this prompt or add more*/
+    "calgary-cambridge-v1": {
+        id: "calgary-cambridge-v1",
+        name: "Calgary-Cambridge Guide",
+        version: 1,
+        isActive: false,
+
+        prompt: `
+INSERT_CALGARY_CAMBRIDGE_PROMPT_HERE 
 [[conversation_history]]
         `
     }
