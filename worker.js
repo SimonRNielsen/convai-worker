@@ -1,7 +1,17 @@
+
+/* =========================================================
+   1. IMPORTS
+========================================================= */
+
 import { neon } from "@neondatabase/serverless";
 import { evaluationProfiles } from "./EvaluationProfiles.js";
 
-// Create a signed session token
+
+/* =========================================================
+   2. SESSION TOKEN – CREATION AND VERIFICATION
+========================================================= */
+
+// Creates a signed session token for an authenticated user.
 async function createSessionToken(userId, secret) {
     const encoder = new TextEncoder();
 
@@ -17,6 +27,7 @@ async function createSessionToken(userId, secret) {
 
     const base64UrlEncode = (data) => {
         const bytes = encoder.encode(JSON.stringify(data));
+
         return btoa(String.fromCharCode(...bytes))
             .replace(/\+/g, "-")
             .replace(/\//g, "_")
@@ -25,7 +36,6 @@ async function createSessionToken(userId, secret) {
 
     const encodedHeader = base64UrlEncode(header);
     const encodedPayload = base64UrlEncode(payload);
-
     const message = `${encodedHeader}.${encodedPayload}`;
 
     const key = await crypto.subtle.importKey(
@@ -56,17 +66,15 @@ async function createSessionToken(userId, secret) {
 }
 
 
-// Verify a signed session token
+// Verifies a session token and returns its payload if valid.
 async function verifySessionToken(token, secret) {
     try {
         const parts = token.split(".");
 
-        if (parts.length !== 3) {
+        if (parts.length !== 3)
             return null;
-        }
 
         const [header, payload, signature] = parts;
-
         const encoder = new TextEncoder();
 
         const key = await crypto.subtle.importKey(
@@ -105,9 +113,8 @@ async function verifySessionToken(token, secret) {
             encoder.encode(message)
         );
 
-        if (!isValid) {
+        if (!isValid)
             return null;
-        }
 
         const decodedHeader = JSON.parse(
             new TextDecoder().decode(base64UrlDecode(header))
@@ -128,22 +135,32 @@ async function verifySessionToken(token, secret) {
         }
 
         return decodedPayload;
-
     } catch (error) {
         return null;
     }
 }
 
+
+/* =========================================================
+   3. EVALUATION PROFILE
+========================================================= */
+
+// Returns an active evaluation profile by ID.
 function getEvaluationProfile(profileId) {
     const profile = evaluationProfiles[profileId];
 
-    if (!profile || !profile.isActive) {
+    if (!profile || !profile.isActive)
         return null;
-    }
 
     return profile;
 }
 
+
+/* =========================================================
+   4. PASSWORD HASHING AND VERIFICATION
+========================================================= */
+
+// Derives a password hash using PBKDF2 and the stored salt.
 async function hashPassword(password, salt) {
     const encoder = new TextEncoder();
 
@@ -170,21 +187,25 @@ async function hashPassword(password, salt) {
 }
 
 
+// Compares two hashes without stopping at the first differing byte.
 function compareHashes(hash1, hash2) {
-    if (hash1.length !== hash2.length) {
+    if (hash1.length !== hash2.length)
         return false;
-    }
 
     let difference = 0;
 
-    for (let i = 0; i < hash1.length; i++) {
+    for (let i = 0; i < hash1.length; i++)
         difference |= hash1[i] ^ hash2[i];
-    }
 
     return difference === 0;
 }
 
 
+/* =========================================================
+   5. CONVAI API – TOKEN RETRIEVAL
+========================================================= */
+
+// Requests a Convai token using the API key stored in Cloudflare.
 async function getConvaiToken(env, corsHeaders) {
     try {
         const response = await fetch(env.URL, {
@@ -197,8 +218,6 @@ async function getConvaiToken(env, corsHeaders) {
         });
 
         const data = await response.json();
-
-        
 
         if (!response.ok || !data.apiAuthToken) {
             return Response.json({
@@ -232,11 +251,13 @@ async function getConvaiToken(env, corsHeaders) {
 }
 
 
+/* =========================================================
+   6. CONVAI API – CONVERSATION EVALUATION
+========================================================= */
 
+// Validates the request and sends the conversation to Convai for evaluation.
 async function evaluateConversation(env, corsHeaders, body) {
-
-    if (body === null || typeof body !== "object" || Array.isArray(body)) 
-    {
+    if (body === null || typeof body !== "object" || Array.isArray(body)) {
         return Response.json({
             success: false,
             message: "Invalid request body"
@@ -248,7 +269,7 @@ async function evaluateConversation(env, corsHeaders, body) {
 
     const { session_id, character_id, evaluation_profile_id } = body;
 
-    // Validate required fields
+    // Validate required fields.
     if (
         typeof session_id !== "string" ||
         typeof character_id !== "string" ||
@@ -266,7 +287,7 @@ async function evaluateConversation(env, corsHeaders, body) {
         });
     }
 
-    // Find evaluation profile
+    // Find the requested active evaluation profile.
     const profile = getEvaluationProfile(evaluation_profile_id);
 
     if (!profile) {
@@ -299,17 +320,6 @@ async function evaluateConversation(env, corsHeaders, body) {
 
         const data = await response.json();
 
-        /*if (!response.ok) {
-            console.error("Convai evaluation error:", response.status, data);
-
-            return Response.json({
-                success: false,
-                message: "Convai evaluation failed"
-            }, {
-                status: 502,
-                headers: corsHeaders
-            });
-        }*/
         if (!response.ok) {
             console.error(
                 "Convai evaluation error:",
@@ -356,8 +366,7 @@ async function evaluateConversation(env, corsHeaders, body) {
     } catch (error) {
         console.error("Evaluation error:", error);
 
-        return Response.json(
-        {
+        return Response.json({
             success: false,
             message: "Internal server error"
         }, {
@@ -368,44 +377,47 @@ async function evaluateConversation(env, corsHeaders, body) {
 }
 
 
+/* =========================================================
+   7. WORKER – REQUEST ROUTING AND CORS
+========================================================= */
 
 export default {
     async fetch(request, env) {
-        const corsHeaders = 
-        {
+        // Configure CORS headers for client requests.
+        const corsHeaders = {
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Methods": "POST, OPTIONS",
             "Access-Control-Allow-Headers": "Content-Type",
             "Content-Type": "application/json"
         };
 
-        if (request.method === "OPTIONS") 
-        {
+        // Handle CORS preflight requests.
+        if (request.method === "OPTIONS") {
             return new Response(null, {
                 headers: corsHeaders
             });
         }
 
-        if (request.method !== "POST") 
-        {
+        if (request.method !== "POST") {
             return new Response("Method not allowed", {
-            status: 405,
-            headers: corsHeaders
+                status: 405,
+                headers: corsHeaders
             });
         }
 
         const path = new URL(request.url).pathname;
 
-        // AATE VR: No login required
-        if (path === "/token") 
-        {
-            return getConvaiToken(env, corsHeaders);
-        }
 
-       
-        // AATE VR: Evaluation without login
-        if (path === "/evaluate") 
-        {
+        /* -----------------------------------------------------
+           7.1 AATE VR – NO LOGIN REQUIRED
+        ----------------------------------------------------- */
+
+        // Retrieve a Convai token without user authentication.
+        if (path === "/token")
+            return getConvaiToken(env, corsHeaders);
+
+        // Request an evaluation without user authentication.
+        if (path === "/evaluate") {
             let body;
 
             try {
@@ -423,9 +435,13 @@ export default {
             return evaluateConversation(env, corsHeaders, body);
         }
 
-        // Main project: Refresh Convai token using existing session
-        if (path === "/auth/refresh") {
 
+        /* -----------------------------------------------------
+           7.2 MAIN PROJECT – TOKEN REFRESH
+        ----------------------------------------------------- */
+
+        // Refresh a Convai token using an existing session token.
+        if (path === "/auth/refresh") {
             let body;
 
             try {
@@ -484,9 +500,13 @@ export default {
             return getConvaiToken(env, corsHeaders);
         }
 
-        // Main project: Login required
-        if (path !== "/auth/token" && path !== "/auth/evaluate") 
-        {
+
+        /* -----------------------------------------------------
+           7.3 MAIN PROJECT – LOGIN AND AUTHENTICATED ENDPOINTS
+        ----------------------------------------------------- */
+
+        // Only these endpoints require user authentication.
+        if (path !== "/auth/token" && path !== "/auth/evaluate") {
             return Response.json({
                 success: false,
                 message: "Endpoint not found"
@@ -496,7 +516,7 @@ export default {
             });
         }
 
-        // Read login data from request
+        // Read login data from the request.
         let body;
 
         try {
@@ -511,7 +531,7 @@ export default {
             });
         }
 
-        // Validate request body
+        // Validate the request body.
         if (
             body === null ||
             typeof body !== "object" ||
@@ -526,7 +546,7 @@ export default {
             });
         }
 
-        // Read login data
+        // Read and validate login credentials.
         const userId = body.userId;
         const password = body.password;
 
@@ -547,12 +567,16 @@ export default {
 
         const normalizedUserId = userId.trim();
 
-        // Connect to NeonDB and find user
+
+        /* -----------------------------------------------------
+           7.4 DATABASE – RETRIEVE USER CREDENTIALS
+        ----------------------------------------------------- */
+
         let users;
 
         try {
             const sql = neon(env.DB_COMPLETEURL);
-        
+
             users = await sql`
                 SELECT hashedpw, salt
                 FROM users
@@ -574,7 +598,7 @@ export default {
                 status: 500,
                 headers: corsHeaders
             });
-            }
+        }
 
         if (users.length === 0) {
             return Response.json({
@@ -586,13 +610,16 @@ export default {
             });
         }
 
-        // Verify password
+
+        /* -----------------------------------------------------
+           7.5 AUTHENTICATION – VERIFY PASSWORD
+        ----------------------------------------------------- */
+
         let passwordIsValid;
 
         try {
             const storedHash = new Uint8Array(users[0].hashedpw);
             const salt = new Uint8Array(users[0].salt);
-
             const calculatedHash = await hashPassword(password, salt);
 
             passwordIsValid = compareHashes(
@@ -612,9 +639,6 @@ export default {
             });
         }
 
-       
-
-        // Reject invalid password
         if (!passwordIsValid) {
             return Response.json({
                 success: false,
@@ -625,12 +649,20 @@ export default {
             });
         }
 
-        // Return evaluation if requested
-        if (path === "/auth/evaluate") {
-            return evaluateConversation(env, corsHeaders, body);
-        }
 
-        // Create session token after successful login
+        /* -----------------------------------------------------
+           7.6 AUTHENTICATED EVALUATION
+        ----------------------------------------------------- */
+
+        // Return an evaluation after successful authentication.
+        if (path === "/auth/evaluate")
+            return evaluateConversation(env, corsHeaders, body);
+
+
+        /* -----------------------------------------------------
+           7.7 AUTHENTICATED TOKEN – CREATE SESSION
+        ----------------------------------------------------- */
+
         try {
             if (!env.SESSION_SECRET) {
                 return Response.json({
@@ -640,7 +672,7 @@ export default {
                     status: 500,
                     headers: corsHeaders
                 });
-}
+            }
 
             const sessionToken = await createSessionToken(
                 normalizedUserId,
@@ -667,4 +699,3 @@ export default {
         }
     }
 };
-    
